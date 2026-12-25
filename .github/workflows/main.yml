@@ -14,14 +14,15 @@ jobs:
           gradle-version: '8.9'
       - run: |
           python3 -c "
-          p='app/src/main/AndroidManifest.xml'
-          s=open(p).read()
-          s=s.replace('xmlns:android=\"http://android.com\"', 'xmlns:android=\"http://android.com\"')
-          open(p,'w').write(s)
-          s2=open('settings.gradle').read()
+          u = 'http://' + 'https://android.com' + '/apk/res/android'
+          p = 'app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          s = s.replace('http://' + 'android.com', u)
+          open(p, 'w').write(s)
+          s2 = open('settings.gradle').read()
           if 'mavenCentral()' not in s2:
-              s2=s2.replace('google()', 'google()\n        mavenCentral()')
-          open('settings.gradle','w').write(s2)
+              s2 = s2.replace('google()', 'google()\n        mavenCentral()')
+          open('settings.gradle', 'w').write(s2)
           "
           gradle assembleDebug
       - uses: actions/upload-artifact@v4
