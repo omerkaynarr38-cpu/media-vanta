@@ -1,28 +1,47 @@
-<?xml version='1.0' encoding='utf-8'?>
-<manifest xmlns:android='http://schemas.android.com/apk/res/android' package='com.vanta.app'>
-  <uses-permission android:name='android.permission.INTERNET' />
-  <uses-permission android:name='android.permission.ACCESS_NETWORK_STATE' />
-  <uses-permission android:name='android.permission.ACCESS_WIFI_STATE' />
-  <uses-permission android:name='android.permission.WRITE_EXTERNAL_STORAGE' android:maxSdkVersion='28' />
-  <uses-permission android:name='android.permission.READ_EXTERNAL_STORAGE' android:maxSdkVersion='32' />
-  <uses-permission android:name='android.permission.READ_MEDIA_IMAGES' />
-  <uses-permission android:name='android.permission.READ_MEDIA_VIDEO' />
-  <uses-permission android:name='android.permission.READ_MEDIA_AUDIO' />
-  <uses-permission android:name='android.permission.VIBRATE' />
-  <uses-permission android:name='android.permission.POST_NOTIFICATIONS' />
-  <uses-permission android:name='android.permission.RECEIVE_BOOT_COMPLETED' />
-  <application android:allowBackup='true' android:icon='@drawable/app_icon' android:label='vanta' android:roundIcon='@drawable/app_icon' android:supportsRtl='true' android:theme='@style/AppTheme' android:hardwareAccelerated='true' android:usesCleartextTraffic='true' android:networkSecurityConfig='@xml/network_security_config' android:dataExtractionRules='@xml/data_extraction_rules' android:fullBackupContent='@xml/backup_rules'>
-    <activity android:name='.SplashActivity' android:theme='@style/SplashTheme' android:exported='true'>
-      <intent-filter>
-        <action android:name='android.intent.action.MAIN' />
-        <category android:name='android.intent.category.LAUNCHER' />
-      </intent-filter>
-    </activity>
-    <activity android:name='.MainActivity' android:screenOrientation='sensor' android:configChanges='orientation' android:exported='false' />
-    <service android:name='.BPFirebaseMessagingService' android:exported='false'>
-      <intent-filter>
-        <action android:name='com.google.firebase.MESSAGING_EVENT' />
-      </intent-filter>
-    </service>
-  </application>
-</manifest>
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: |
+          python3 -c "
+          p = 'app/src/main/java/com/vanta/app/MainActivity.java'
+          s = open(p).read()
+          if 'onShowCustomView' not in s:
+              s = s.replace('import android.webkit.WebChromeClient;', 'import android.webkit.WebChromeClient;\nimport android.widget.FrameLayout;\nimport android.content.pm.ActivityInfo;')
+              hook = '''new WebChromeClient() {
+                  private View mCustomView;
+                  private WebChromeClient.CustomViewCallback mCustomViewCallback;
+                  @Override
+                  public void onShowCustomView(View view, WebChromeClient.CustomViewCallback callback) {
+                      if (mCustomView != null) { onHideCustomView(); return; }
+                      mCustomView = view;
+                      mCustomViewCallback = callback;
+                      setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                      ((FrameLayout) getWindow().getDecorView()).addView(mCustomView, new FrameLayout.LayoutParams(-1, -1));
+                      getWindow().getDecorView().setSystemUiVisibility(3846);
+                  }
+                  @Override
+                  public void onHideCustomView() {
+                      ((FrameLayout) getWindow().getDecorView()).removeView(mCustomView);
+                      mCustomView = null;
+                      setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR);
+                      if (mCustomViewCallback != null) mCustomViewCallback.onCustomViewHidden();
+                  }'''
+              s = s.replace('new WebChromeClient() {', hook, 1)
+              open(p, 'w').write(s)
+          "
+          gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vanta-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
